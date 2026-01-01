@@ -32,9 +32,6 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET" || url.origin !== self.location.origin) return;
 
   event.respondWith(
-    caches.match(req).then(cached => cached || fetch(req).then(resp => {
-      // Optionally cache new navigations
-      return resp;
-    }).catch(() => caches.match("./index.html")))
+    caches.match(req).then(cached => cached || fetch(req).then(resp => resp).catch(() => caches.match("./index.html")))
   );
 });

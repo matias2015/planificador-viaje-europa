@@ -60,6 +60,7 @@ const form = el("placeForm");
 const formTitle = el("formTitle");
 const correlativoBadge = el("correlativoBadge");
 
+const fCorrelativo = el("Correlativo");
 const fID_Plan = el("ID_Plan");
 const fCiudad = el("Ciudad");
 const fFecha = el("Fecha");
@@ -77,10 +78,22 @@ let data = loadData();
 let mode = "create"; // create | edit
 let editCorrelativo = null;
 
+function setCorrelativoUI(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) {
+    correlativoBadge.textContent = "#—";
+    return;
+  }
+  correlativoBadge.textContent = `#${n}`;
+}
+
 function applySuggestionsFromLast() {
   const last = lastRecord(data);
   // Defaults
-  correlativoBadge.textContent = `#${nextCorrelativo(data)}`;
+  const next = nextCorrelativo(data);
+  if (!fCorrelativo.value) fCorrelativo.value = String(next);
+  setCorrelativoUI(fCorrelativo.value);
+
   if (last) {
     fID_Plan.value = last.ID_Plan || fID_Plan.value;
     fCiudad.value = last.Ciudad || fCiudad.value;
@@ -102,7 +115,9 @@ function setModeCreate() {
   editCorrelativo = null;
   formTitle.textContent = "Nuevo registro";
   el("btnSave").textContent = "Guardar";
-  correlativoBadge.textContent = `#${nextCorrelativo(data)}`;
+  const next = nextCorrelativo(data);
+  fCorrelativo.value = String(next);
+  setCorrelativoUI(next);
 }
 
 function setModeEdit(cor) {
@@ -110,7 +125,8 @@ function setModeEdit(cor) {
   editCorrelativo = cor;
   formTitle.textContent = `Editar registro #${cor}`;
   el("btnSave").textContent = "Guardar cambios";
-  correlativoBadge.textContent = `#${cor}`;
+  fCorrelativo.value = String(cor);
+  setCorrelativoUI(cor);
 }
 
 function clearForm(keepSuggestions=true) {
@@ -131,6 +147,9 @@ function clearForm(keepSuggestions=true) {
 }
 
 function fillFormFromRecord(r) {
+  fCorrelativo.value = r.Correlativo ?? "";
+  setCorrelativoUI(fCorrelativo.value);
+
   fID_Plan.value = r.ID_Plan ?? "";
   fCiudad.value = r.Ciudad ?? "";
   fFecha.value = r.Fecha ?? "";
@@ -143,9 +162,21 @@ function fillFormFromRecord(r) {
   fNotasPost.value = r.Notas_Post ?? "";
 }
 
+function chosenCorrelativo() {
+  const raw = String(fCorrelativo.value || "").trim();
+  const n = Number(raw);
+  if (!raw || !Number.isFinite(n) || n <= 0) return null;
+  return Math.floor(n);
+}
+
+function isCorrelativoTaken(cor, ignoreCor=null) {
+  return data.some(r => Number(r.Correlativo) === Number(cor) && Number(r.Correlativo) !== Number(ignoreCor));
+}
+
 function getFormRecord() {
+  const cor = chosenCorrelativo();
   const rec = {
-    Correlativo: mode === "edit" ? editCorrelativo : nextCorrelativo(data),
+    Correlativo: cor,
     ID_Plan: fID_Plan.value.trim(),
     Ciudad: fCiudad.value.trim(),
     Fecha: fFecha.value,
@@ -187,11 +218,10 @@ function renderTable() {
       <td class="text-end mono">${escapeHtml(fmtMoney(r.Costo))}</td>
       <td><button class="btn btn-sm btn-outline-success">Maps</button></td>
     `;
-    // Row click: preview in form (read-only-like)
+    // Row click: preview in form (no guarda si el correlativo ya existe)
     tr.addEventListener("click", (e) => {
       if (e.target && e.target.tagName === "BUTTON") return;
       fillFormFromRecord(r);
-      correlativoBadge.textContent = `#${r.Correlativo}`;
       formTitle.textContent = `Vista de registro #${r.Correlativo}`;
       el("btnSave").textContent = "Guardar";
       mode = "create";
@@ -212,6 +242,8 @@ function escapeHtml(str) {
 }
 
 // --- Events ---
+fCorrelativo.addEventListener("input", () => setCorrelativoUI(fCorrelativo.value));
+
 // Auto-suggest link as user types Lugar
 let linkSuggestTimer = null;
 fLugar.addEventListener("input", () => {
@@ -247,16 +279,31 @@ form.addEventListener("submit", (e) => {
   e.preventDefault();
   const rec = getFormRecord();
 
+  if (!rec.Correlativo) {
+    alert("Ingresa un correlativo válido (número entero mayor que 0).");
+    return;
+  }
+
   if (!rec.ID_Plan || !rec.Ciudad || !rec.Fecha || !rec.Hora || !rec.Lugar) {
     alert("Completa ID_Plan, Ciudad, Fecha, Hora y Lugar.");
     return;
   }
 
   if (mode === "edit") {
+    // Validate correlativo uniqueness allowing keeping same
+    if (isCorrelativoTaken(rec.Correlativo, editCorrelativo)) {
+      alert("Ese correlativo ya existe. Elige otro.");
+      return;
+    }
     const idx = data.findIndex(r => Number(r.Correlativo) === Number(editCorrelativo));
     if (idx === -1) { alert("No se encontró el correlativo para editar."); return; }
     data[idx] = rec;
   } else {
+    // create: correlativo must be unique
+    if (isCorrelativoTaken(rec.Correlativo, null)) {
+      alert("Ese correlativo ya existe. Si quieres modificarlo, usa 'Editar (por correlativo)'.");
+      return;
+    }
     data.push(rec);
   }
 
